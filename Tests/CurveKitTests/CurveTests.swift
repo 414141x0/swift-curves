@@ -296,20 +296,18 @@ let styles: [CurveStyle] = [.straight, .monotone, .catmullRom, .smooth, .smooth(
             for i in 0..<500 { #expect(far(P(Double(q[i].x), Double(q[i].y)), c[Double(t[i])]) < 4e-5 && q[i].w == 1) }
         }
     }
-    @Test func `the GPU finds the same places`() throws {
-        var gpu = try MetalDevice()
-        let evaluator = try CurveEvaluator(&gpu)
+    @Test func `the GPU finds the same places`() async throws {
+        let gpu = try MetalDevice()
+        let evaluator = try CurveEvaluator(gpu)
         for c in [Curve(through: dots, .smooth), Curve(through: dots, .smoother), Curve(around: P(3, 3), axes: (P(5, 0), P(1, 4)))] {
-            let table = try evaluator.table(for: CurveSampler(c), &gpu), out = try gpu.makeBuffer(byteCount: 1000 * 32), at = try gpu.makeBuffer(byteCount: 4000), e = Float(c.range.upperBound)
+            let table = try evaluator.table(for: CurveSampler(c), gpu), out = try gpu.makeArray(of: CurveEvaluator.Place.self, count: 1000), e = Float(c.range.upperBound)
             let t = (0..<1000).map { e * Float($0 * 7 % 1000) / 999 }
-            try gpu.write(t.span.bytes, to: at, at: 0)
+            let at = try gpu.makeArray(t.span)
             for isEven in [true, false] {
-                try gpu.wait(for: gpu.submit([isEven ? evaluator.job(for: table, into: out, count: 1000, from: 0, to: e) : evaluator.job(for: table, at: at, into: out, count: 1000)]))
-                var p = [SIMD4<Float>](repeating: .zero, count: 2000)
-                var m = p.mutableSpan, b = m.mutableBytes
-                try gpu.read(out, at: 0, into: &b)
+                try await gpu.run(isEven ? evaluator.job(for: table, into: out, from: 0, to: e) : evaluator.job(for: table, at: at, into: out))
+                let p = try gpu.values(of: out, repeating: [.zero, .zero])
                 for i in 0..<1000 {
-                    let s = c.sample(at: Double(isEven ? e * Float(i) / 999 : t[i])), q = p[2 * i], w = p[2 * i + 1]
+                    let s = c.sample(at: Double(isEven ? e * Float(i) / 999 : t[i])), q = p[i][0], w = p[i][1]
                     #expect(far(P(Double(q.x), Double(q.y)), s.point) < 1e-4 && far(P(Double(w.x), Double(w.y)), s.velocity) < 2e-3)
                 }
             }
