@@ -12,7 +12,7 @@ let package = Package(
     products: [.library(name: "CurveKit", targets: ["CurveKit"]), .library(name: "CurveKitGPU", targets: ["CurveKitGPU"])],
     dependencies: [
         .package(url: "https://github.com/414141x0/swift-simd.git", from: "0.3.1"),
-        .package(url: "https://github.com/414141x0/swift-gpu.git", .upToNextMinor(from: "0.5.0")),
+        .package(url: "https://github.com/414141x0/swift-gpu.git", .upToNextMinor(from: "0.6.0")),
     ],
     targets: [
         .target(name: "CurveKit", dependencies: [.product(name: "SIMDKit", package: "swift-simd")], swiftSettings: settings),
