@@ -3,6 +3,7 @@
 
 public import CurveKit
 public import GPU
+import Shaders
 
 /// Works out places of curves on the GPU, where they are to be drawn.
 ///
@@ -11,7 +12,7 @@ public import GPU
 ///     let places = try device.makeArray(of: CurveEvaluator.Place.self, count: 100_000)
 ///     try await device.run(evaluator.job(for: table, into: places, from: 0, to: 1))
 ///
-/// To use a curve in a shader of your own, put `CurveSampler.metal` into its source.
+/// A shader of your own gets a table as well, and reads it with ``ShaderCurve``.
 public struct CurveEvaluator: Sendable {
     /// A curve in the memory of the GPU.
     public struct Table: Sendable {
@@ -23,19 +24,18 @@ public struct CurveEvaluator: Sendable {
     private let evenly: GPUKernel, anywhere: GPUKernel
 
     public init(_ device: some GPUDevice) throws(GPUError) {
-        let source = "#include <metal_stdlib>\nusing namespace metal;\n" + CurveSampler.metal + """
-            struct Place { float4 at, way; };
-            struct Arguments { const device float4 *table; device Place *out; const device float *at; uint spans, stride; float start, step; };
-            kernel void evenly(constant Arguments &a [[buffer(0)]], uint i [[thread_position_in_grid]]) {
-                float3 way, p = curve_place(a.table, a.spans, a.stride, fma(float(i), a.step, a.start), way);
-                a.out[i] = { float4(p, 1), float4(way, 0) };
-            }
-            kernel void anywhere(constant Arguments &a [[buffer(0)]], uint i [[thread_position_in_grid]]) {
-                float3 way, p = curve_place(a.table, a.spans, a.stride, a.at[i], way);
-                a.out[i] = { float4(p, 1), float4(way, 0) };
-            }
-            """
-        evenly = try device.makeKernel(source: source, function: "evenly"); anywhere = try device.makeKernel(source: source, function: "anywhere")
+        @Sendable func write(_ p: KernelInputs, _ curve: ShaderCurve, _ places: Writes<SIMD4<Float>>, _ t: float) {
+            let (at, way) = curve[t]
+            places[p.own, 0] = float4(at, 1); places[p.own, 1] = float4(way, 0)
+        }
+        evenly = try device.makeKernel(.kernel("evenly") { p in
+            let curve = ShaderCurve(p), places = p.writes(float4.self, each: 2), start = p.value(float.self), step = p.value(float.self)
+            write(p, curve, places, fma(float(p.index), step, start))
+        })
+        anywhere = try device.makeKernel(.kernel("anywhere") { p in
+            let curve = ShaderCurve(p), places = p.writes(float4.self, each: 2), at = p.reads(float.self)
+            write(p, curve, places, at[p.index])
+        })
     }
     /// - Parameter curve: Of a degree up to 7. Others can be made `cubic` first.
     public func table(for curve: CurveSampler, _ device: some GPUDevice) throws(GPUError) -> Table {
@@ -46,10 +46,10 @@ public struct CurveEvaluator: Sendable {
     /// Fills an array with places at evenly spread parameters.
     public func job(for table: Table, into places: GPUArray<Place>, from a: Float, to b: Float) -> GPUJob {
         let n = places.count
-        return GPUJob(evenly, count: n, GPUArguments(table.numbers, places, GPUPointer<Float>.null, table.spans, table.stride, a, n > 1 ? (b - a) / Float(n - 1) : 0))
+        return GPUJob(evenly, count: n, GPUArguments(table.numbers, table.spans, table.stride, places.bound(to: SIMD4<Float>.self), a, n > 1 ? (b - a) / Float(n - 1) : 0))
     }
     /// The same at the parameters in an array. There must be room for as many places.
     public func job(for table: Table, at parameters: GPUArray<Float>, into places: GPUArray<Place>) -> GPUJob {
-        GPUJob(anywhere, count: parameters.count, GPUArguments(table.numbers, places[..<parameters.count], parameters, table.spans, table.stride, Float(0), Float(0)))
+        GPUJob(anywhere, count: parameters.count, GPUArguments(table.numbers, table.spans, table.stride, places[..<parameters.count].bound(to: SIMD4<Float>.self), parameters))
     }
 }

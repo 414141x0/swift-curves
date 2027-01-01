@@ -91,28 +91,11 @@ public struct CurveSampler: Sendable {
 
     /// How many numbers there are for each span in ``table``: where it begins, one through how long it is, and its powers. It is 0 if the degree is above 7.
     public var stride: Int { powers.isEmpty ? 0 : order + 1 }
-    /// Everything the function in ``metal`` needs, `stride` for each span.
+    /// Everything that a shader needs, `stride` for each span: see `ShaderCurve` in the module `CurveKitGPU`.
     public var table: [SIMD4<Float>] {
         if powers.isEmpty { return [] }
         return (0..<scales.count).flatMap { i in [SIMD4(starts[i], scales[i], starts[i + 1], hasWeights ? 1 : 0)] + powers[i * order..<(i + 1) * order] }
     }
-    /// A function in Metal's language that gives a place and the direction there: `curve_place(table, spans, stride, t, way)`.
-    public static let metal = """
-        // Where a curve is at a parameter. `way` is its derivative there.
-        inline float3 curve_place(const device float4 *table, uint spans, uint stride, float t, thread float3 &way) {
-            uint low = 0, high = spans;
-            while (high - low > 1) { uint m = (low + high) / 2; if (table[m * stride].x <= t) low = m; else high = m; }
-            const device float4 *s = table + low * stride;
-            float u = saturate((t - s[0].x) * s[0].y);
-            float4 p = s[stride - 1], d = 0;
-            for (uint k = stride - 2; k > 0; k--) { d = fma(d, u, p); p = fma(p, u, s[k]); }
-            d *= s[0].y;
-            if (s[0].w > 0) { float3 o = p.xyz / p.w; way = (d.xyz - o * d.w) / p.w; return o; }
-            way = d.xyz;
-            return p.xyz;
-        }
-
-        """
 
     /// Writes places at any parameters. The fourth number of a place is 1.
     public func write(into points: inout MutableSpan<SIMD4<Float>>, at parameters: Span<Float>) {

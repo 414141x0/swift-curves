@@ -54,7 +54,7 @@ One core of an M4 Pro. The curve is a cubic one with 99 spans.
 | A million places, evenly spread | 0.44 ms |
 | …anywhere | 2.1 ms |
 | …of a NURBS curve, evenly spread / anywhere | 0.63 / 5.4 ms |
-| …with their derivatives, on the GPU | 0.18 ms |
+| …with their derivatives, on the GPU, with the trip there and back | 0.26 ms |
 | The nearest place of all 99 spans | 7 µs |
 | Its length, to 11 digits | 0.27 ms |
 | Through 100 points, `.smooth` / `.hobby` / `.spiral` | 10 / 14 / 3800 µs |
@@ -68,7 +68,7 @@ Tests compare styles, NURBS and lengths with other implementations, and everythi
 Trimmed surfaces and solids, where surfaces meet, and the nearest place of a surface. Offsets don't take out the loops where a curve bends more than the distance allows.
 
 ```swift
-.package(url: "https://github.com/414141x0/swift-curves.git", .upToNextMinor(from: "0.2.0"))
+.package(url: "https://github.com/414141x0/swift-curves.git", .upToNextMinor(from: "0.3.0"))
 ```
 
 MIT.
