@@ -68,7 +68,7 @@ Tests compare styles, NURBS and lengths with other implementations, and everythi
 Trimmed surfaces and solids, where surfaces meet, and the nearest place of a surface. Offsets don't take out the loops where a curve bends more than the distance allows.
 
 ```swift
-.package(url: "https://github.com/414141x0/swift-curves.git", .upToNextMinor(from: "0.3.0"))
+.package(url: "https://github.com/414141x0/swift-curves.git", .upToNextMinor(from: "0.4.0"))
 ```
 
 MIT.
